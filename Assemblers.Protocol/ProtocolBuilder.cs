@@ -560,7 +560,7 @@
             string dllsFolder = null;
             if (project.Path != null)
             {
-                dllsFolder = FileSystem.Instance.Path.Combine(FileSystem.Instance.Directory.GetParentDirectory(FileSystem.Instance.Path.GetDirectoryName(project.Path)), @"Dlls\");
+                dllsFolder = FileSystem.Instance.Path.Combine(FileSystem.Instance.Directory.GetParentDirectory(FileSystem.Instance.Path.GetDirectoryName(project.Path)), @"Dlls") + Path.DirectorySeparatorChar;
             }
 
             NuGetPackageAssemblyData nugetAssemblyData = await ProcessPackageReferences(project, packageReferenceProcessor, buildResultItems, dllImports);
@@ -677,25 +677,39 @@
                     continue;
                 }
 
-                if (!String.IsNullOrWhiteSpace(r.HintPath) && FileSystem.Instance.Path.IsPathRooted(r.HintPath))
+                if (!String.IsNullOrWhiteSpace(r.HintPath))
                 {
-                    string absolutePath = r.HintPath;
+                    if (FileSystem.Instance.Path.IsPathRooted(r.HintPath))
+                    {
+                        string absolutePath = r.HintPath;
 
-                    if (absolutePath.StartsWith(@"C:\Skyline DataMiner\ProtocolScripts\DllImport\"))
-                    {
-                        dllName = absolutePath.Substring(47);
+                        if (absolutePath.StartsWith(@"C:\Skyline DataMiner\ProtocolScripts\DllImport\"))
+                        {
+                            dllName = absolutePath.Substring(47);
+                        }
+                        else if (absolutePath.StartsWith(@"C:\Skyline DataMiner\ProtocolScripts\"))
+                        {
+                            dllName = absolutePath.Substring(37);
+                        }
+                        else if (absolutePath.StartsWith(@"C:\Skyline DataMiner\Files\"))
+                        {
+                            dllName = absolutePath.Substring(27);
+                        }
+                        else if (dllsFolder != null && absolutePath.StartsWith(dllsFolder))
+                        {
+                            dllName = absolutePath.Substring(dllsFolder.Length);
+                        }
                     }
-                    else if (absolutePath.StartsWith(@"C:\Skyline DataMiner\ProtocolScripts\"))
+                    else
                     {
-                        dllName = absolutePath.Substring(37);
-                    }
-                    else if (absolutePath.StartsWith(@"C:\Skyline DataMiner\Files\"))
-                    {
-                        dllName = absolutePath.Substring(27);
-                    }
-                    else if (dllsFolder != null && absolutePath.StartsWith(dllsFolder))
-                    {
-                        dllName = absolutePath.Substring(dllsFolder.Length);
+                        string absolutePath = FileSystem.Instance.Path.GetFullPath(FileSystem.Instance.Path.Combine(project.ProjectDirectory, r.HintPath));
+
+                        // We only allow relative paths for assemblies that are added to the Dlls folder of the project.
+                        // If the HintPath is relative and points to a location outside of the Dlls folder, we will use the DLL name as is.
+                        if (dllsFolder != null && absolutePath.StartsWith(dllsFolder))
+                        {
+                            dllName = absolutePath.Substring(dllsFolder.Length);
+                        }
                     }
                 }
 

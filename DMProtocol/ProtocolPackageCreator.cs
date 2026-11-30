@@ -104,7 +104,7 @@ namespace Skyline.DataMiner.CICD.DMProtocol
                 {
                     protocolBuilder = new ProtocolBuilder(solution, logCollector);
                 }
-                
+
                 var buildResultItems = await protocolBuilder.BuildAsync();
                 string document = buildResultItems.Document;
                 byte[] bytes = Encoding.UTF8.GetBytes(document);
@@ -184,12 +184,21 @@ namespace Skyline.DataMiner.CICD.DMProtocol
             {
                 string dllsFolderPath = FileSystem.Instance.Path.Combine(FileSystem.Instance.Path.GetFullPath(repositoryPath), "Dlls");
 
-                if (FileSystem.Instance.Directory.Exists(dllsFolderPath))
+                if (!FileSystem.Instance.Directory.Exists(dllsFolderPath))
                 {
-                    foreach (var dll in FileSystem.Instance.Directory.EnumerateFiles(dllsFolder, "*.dll"))
-                    {
-                        packageBuilder.WithAssembly(dll, destinationDllFolder);
-                    }
+                    return;
+                }
+
+                string sourceRoot = dllsFolderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+                foreach (var dll in FileSystem.Instance.Directory.EnumerateFiles(dllsFolder, "*.dll", SearchOption.AllDirectories))
+                {
+                    string dllPath = FileSystem.Instance.Path.GetFullPath(dll);
+                    string relativePath = dllPath.Substring(sourceRoot.Length);
+                    string relativeFolder = FileSystem.Instance.Path.GetDirectoryName(relativePath);
+                    string destinationFolderPath = FileSystem.Instance.Path.Combine(destinationDllFolder, relativeFolder);
+
+                    packageBuilder.WithAssembly(dll, destinationFolderPath);
                 }
             }
         }
