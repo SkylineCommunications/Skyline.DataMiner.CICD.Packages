@@ -4,7 +4,7 @@
     using System.Linq;
     using System.Text;
     using System.Threading.Tasks;
-
+    using FluentAssertions;
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     using Skyline.DataMiner.CICD.DMProtocol;
@@ -36,7 +36,7 @@
             bool subfolderCsFileCode = protocolXmlContent.Contains("public class SubfolderClass");
             Assert.IsTrue(subfolderCsFileCode);
 
-            Assert.HasCount(2, builder.Assemblies);
+            Assert.HasCount(4, builder.Assemblies);
 
             // Verify NuGet assembly is included.
             var nugetAssembly = builder.Assemblies.FirstOrDefault(a => a.DestinationFolderPath.Equals("C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\advancedstringbuilder\\0.1.0\\lib\\net45"));
@@ -44,6 +44,18 @@
 
             // Verify assembly from DLLs folder is included.
             Assert.IsNotNull(builder.Assemblies.FirstOrDefault(a => a.AssemblyFilePath.EndsWith("ClassLibX.dll")));
+
+            // Verify if custom assemblies are included in the correct destination folders.
+            builder.Assemblies.Should().Contain(a =>
+                a.DestinationFolderPath == "C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\ManagedLibraries" &&
+                a.AssemblyFilePath.EndsWith("CustomManagedLibrary.dll"));
+            builder.Assemblies.Should().Contain(a =>
+                a.DestinationFolderPath == "C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\NativeLibraries" &&
+                a.AssemblyFilePath.EndsWith("CustomNativeLibrary.dll"));
+
+            // Verify if the protocol XML content contains the expected assembly references.
+            protocolXmlContent.Should().Contain("ManagedLibraries\\CustomManagedLibrary.dll");
+            protocolXmlContent.Should().NotContain("NativeLibraries\\CustomNativeLibrary.dll");
 
             // Verify if Trending template is present
             Assert.HasCount(1, builder.TrendTemplates);
@@ -72,7 +84,7 @@
             bool subfolderCsFileCode = protocolXmlContent.Contains("public class SubfolderClass");
             Assert.IsTrue(subfolderCsFileCode);
 
-            Assert.HasCount(2, builder.Assemblies);
+            Assert.HasCount(4, builder.Assemblies);
 
             // Verify NuGet assembly is included.
             var nugetAssembly = builder.Assemblies.FirstOrDefault(a => a.DestinationFolderPath.Equals("C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\advancedstringbuilder\\0.1.0\\lib\\net45"));
@@ -80,6 +92,18 @@
 
             // Verify assembly from DLLs folder is included.
             Assert.IsNotNull(builder.Assemblies.FirstOrDefault(a => a.AssemblyFilePath.EndsWith("ClassLibX.dll")));
+
+            // Verify if custom assemblies are included in the correct destination folders.
+            builder.Assemblies.Should().Contain(a =>
+                a.DestinationFolderPath == "C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\ManagedLibraries" &&
+                a.AssemblyFilePath.EndsWith("CustomManagedLibrary.dll"));
+            builder.Assemblies.Should().Contain(a =>
+                a.DestinationFolderPath == "C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\NativeLibraries" &&
+                a.AssemblyFilePath.EndsWith("CustomNativeLibrary.dll"));
+
+            // Verify if the protocol XML content contains the expected assembly references.
+            protocolXmlContent.Should().Contain("ManagedLibraries\\CustomManagedLibrary.dll");
+            protocolXmlContent.Should().NotContain("NativeLibraries\\CustomNativeLibrary.dll");
 
             // Verify if Trending template is present
             Assert.HasCount(1, builder.TrendTemplates);

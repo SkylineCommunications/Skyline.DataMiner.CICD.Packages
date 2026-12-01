@@ -12,6 +12,11 @@
     <PackageReference Include="AdvancedStringBuilder" Version="0.1.0" />
     <PackageReference Include="Skyline.DataMiner.Dev.Protocol" Version="10.1.0.6" />
   </ItemGroup>
+  <ItemGroup>
+    <Reference Include="CustomManagedLibrary">
+      <HintPath>..\Dlls\ManagedLibraries\CustomManagedLibrary.dll</HintPath>
+    </Reference>
+  </ItemGroup>
   <ProjectExtensions>
     <VisualStudio>
       <UserProperties DisLinkId="2" DisProjectType="qactionProject" DisLinkedXmlFile="..\protocol.xml" />
