@@ -706,7 +706,7 @@
 
                         // We only allow relative paths for assemblies that are added to the Dlls folder of the project.
                         // If the HintPath is relative and points to a location outside of the Dlls folder, we will use the DLL name as is.
-                        if (dllsFolder != null && absolutePath.StartsWith(dllsFolder))
+                        if (dllsFolder != null && absolutePath.StartsWith(dllsFolder, Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                         {
                             dllName = absolutePath.Substring(dllsFolder.Length);
                         }
