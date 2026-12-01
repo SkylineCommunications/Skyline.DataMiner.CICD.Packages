@@ -72,7 +72,7 @@
             bool subfolderCsFileCode = protocolXmlContent.Contains("public class SubfolderClass");
             Assert.IsTrue(subfolderCsFileCode);
 
-            Assert.HasCount(2, builder.Assemblies);
+            Assert.HasCount(4, builder.Assemblies);
 
             // Verify NuGet assembly is included.
             var nugetAssembly = builder.Assemblies.FirstOrDefault(a => a.DestinationFolderPath.Equals("C:\\Skyline DataMiner\\ProtocolScripts\\DllImport\\advancedstringbuilder\\0.1.0\\lib\\net45"));
