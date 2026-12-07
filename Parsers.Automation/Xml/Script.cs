@@ -49,6 +49,12 @@
         public string Description { get; private set; }
 
         /// <summary>
+        /// Gets the type of the script.
+        /// </summary>
+        /// <value>The type of the script.</value>
+        public string Type { get; private set; }
+
+        /// <summary>
         /// Gets the author of the script.
         /// </summary>
         /// <value>The author of the script.</value>
@@ -65,6 +71,18 @@
         /// </summary>
         /// <value>The folder of the script.</value>
         public string Folder { get; private set; }
+
+        /// <summary>
+        /// Gets the interactivity of the script.
+        /// </summary>
+        /// <value>The interactivity of the script.</value>
+        public string Interactivity { get; private set; }
+
+        /// <summary>
+        /// Gets the solution ID of the script.
+        /// </summary>
+        /// <value>The solution ID of the script.</value>
+        public string SolutionId { get; private set; }
 
         /// <summary>
         /// Gets the script parameters.
@@ -131,10 +149,13 @@
             }
 
             Description = dmsScript.Element["Description"]?.InnerText?.Trim();
+            Type = dmsScript.Element["Type"]?.InnerText?.Trim();
             Author = dmsScript.Element["Author"]?.InnerText?.Trim();
             CheckSets = Boolean.TryParse(dmsScript.Element["CheckSets"]?.InnerText?.Trim(), out bool checkSets) && checkSets;
             Folder = dmsScript.Element["Folder"]?.InnerText?.Trim();
+            Interactivity = dmsScript.Element["Interactivity"]?.InnerText?.Trim();
             Name = dmsScript.Element["Name"]?.InnerText?.Trim();
+            SolutionId = dmsScript.Element["SolutionId"]?.InnerText?.Trim();
 
             var parameters = dmsScript.Element["Parameters"]?.Elements["ScriptParameter"];
             if (parameters != null)
