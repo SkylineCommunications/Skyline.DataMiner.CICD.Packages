@@ -13,6 +13,10 @@
     /// </summary>
     public class Script
     {
+        private readonly IList<ScriptCredential> _scriptCredentials;
+        private readonly IList<ScriptParameter> _scriptParameters;
+        private readonly IList<ScriptMemoryFile> _scriptMemoryFiles;
+        private readonly IList<ScriptProtocol> _scriptProtocols;
         private readonly IList<ScriptExe> _scriptExes;
 
         /// <summary>
@@ -23,6 +27,10 @@
         public Script(XmlDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
+            _scriptCredentials = new List<ScriptCredential>();
+            _scriptParameters = new List<ScriptParameter>();
+            _scriptMemoryFiles = new List<ScriptMemoryFile>();
+            _scriptProtocols = new List<ScriptProtocol>();
             _scriptExes = new List<ScriptExe>();
 
             LoadScript();
@@ -39,6 +47,72 @@
         /// </summary>
         /// <value>The name of the script.</value>
         public string Name { get; private set; }
+
+        /// <summary>
+        /// Gets the description of the script.
+        /// </summary>
+        /// <value>The description of the script.</value>
+        public string Description { get; private set; }
+
+        /// <summary>
+        /// Gets the type of the script.
+        /// </summary>
+        /// <value>The type of the script.</value>
+        public string Type { get; private set; }
+
+        /// <summary>
+        /// Gets the author of the script.
+        /// </summary>
+        /// <value>The author of the script.</value>
+        public string Author { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the script checks sets.
+        /// </summary>
+        /// <value><c>true</c> if the script checks sets; otherwise, <c>false</c>.</value>
+        public bool CheckSets { get; private set; }
+
+        /// <summary>
+        /// Gets the folder of the script.
+        /// </summary>
+        /// <value>The folder of the script.</value>
+        public string Folder { get; private set; }
+
+        /// <summary>
+        /// Gets the interactivity of the script.
+        /// </summary>
+        /// <value>The interactivity of the script.</value>
+        public string Interactivity { get; private set; }
+
+        /// <summary>
+        /// Gets the solution ID of the script.
+        /// </summary>
+        /// <value>The solution ID of the script.</value>
+        public string SolutionId { get; private set; }
+
+        /// <summary>
+        /// Gets the credentials of the script.
+        /// </summary>
+        /// <value>The credentials of the script.</value>
+        public IEnumerable<ScriptCredential> ScriptCredentials => _scriptCredentials;
+
+        /// <summary>
+        /// Gets the script parameters.
+        /// </summary>
+        /// <value>The script parameters.</value>
+        public IEnumerable<ScriptParameter> ScriptParameters => _scriptParameters;
+
+        /// <summary>
+        /// Gets the memory files of the script.
+        /// </summary>
+        /// <value>The memory files of the script.</value>
+        public IEnumerable<ScriptMemoryFile> ScriptMemoryFiles => _scriptMemoryFiles;
+
+        /// <summary>
+        /// Gets the protocols of the script.
+        /// </summary>
+        /// <value>The protocols of the script.</value>
+        public IEnumerable<ScriptProtocol> ScriptProtocols => _scriptProtocols;
 
         /// <summary>
         /// Gets the Exe blocks of the Automation script.
@@ -98,7 +172,50 @@
                 return;
             }
 
+            Description = dmsScript.Element["Description"]?.InnerText?.Trim();
+            Type = dmsScript.Element["Type"]?.InnerText?.Trim();
+            Author = dmsScript.Element["Author"]?.InnerText?.Trim();
+            CheckSets = Boolean.TryParse(dmsScript.Element["CheckSets"]?.InnerText?.Trim(), out bool checkSets) && checkSets;
+            Folder = dmsScript.Element["Folder"]?.InnerText?.Trim();
+            Interactivity = dmsScript.Element["Interactivity"]?.InnerText?.Trim();
             Name = dmsScript.Element["Name"]?.InnerText?.Trim();
+            SolutionId = dmsScript.Element["SolutionId"]?.InnerText?.Trim();
+
+            var credentials = dmsScript.Element["Credentials"]?.Elements["Credential"];
+            if (credentials != null)
+            {
+                foreach (var credential in credentials)
+                {
+                    _scriptCredentials.Add(new ScriptCredential(credential));
+                }
+            }
+
+            var parameters = dmsScript.Element["Parameters"]?.Elements["ScriptParameter"];
+            if (parameters != null)
+            {
+                foreach (var parameter in parameters)
+                {
+                    _scriptParameters.Add(new ScriptParameter(parameter));
+                }
+            }
+
+            var memoryFiles = dmsScript.Element["Memory"]?.Elements["File"];
+            if (memoryFiles != null)
+            {
+                foreach (var memoryFile in memoryFiles)
+                {
+                    _scriptMemoryFiles.Add(new ScriptMemoryFile(memoryFile));
+                }
+            }
+
+            var protocols = dmsScript.Element["Protocols"]?.Elements["Protocol"];
+            if (protocols != null)
+            {
+                foreach (var protocol in protocols)
+                {
+                    _scriptProtocols.Add(new ScriptProtocol(protocol));
+                }
+            }
 
             var exes = dmsScript.Element["Script"]?.Elements["Exe"];
             if (exes == null)
