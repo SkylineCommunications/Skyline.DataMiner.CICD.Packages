@@ -14,6 +14,7 @@
     public class Script
     {
         private readonly IList<ScriptParameter> _scriptParameters;
+        private readonly IList<ScriptProtocol> _scriptProtocols;
         private readonly IList<ScriptExe> _scriptExes;
 
         /// <summary>
@@ -25,6 +26,7 @@
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
             _scriptParameters = new List<ScriptParameter>();
+            _scriptProtocols = new List<ScriptProtocol>();
             _scriptExes = new List<ScriptExe>();
 
             LoadScript();
@@ -89,6 +91,12 @@
         /// </summary>
         /// <value>The script parameters.</value>
         public IEnumerable<ScriptParameter> ScriptParameters => _scriptParameters;
+
+        /// <summary>
+        /// Gets the protocols of the script.
+        /// </summary>
+        /// <value>The protocols of the script.</value>
+        public IEnumerable<ScriptProtocol> ScriptProtocols => _scriptProtocols;
 
         /// <summary>
         /// Gets the Exe blocks of the Automation script.
@@ -163,6 +171,15 @@
                 foreach (var parameter in parameters)
                 {
                     _scriptParameters.Add(new ScriptParameter(parameter));
+                }
+            }
+
+            var protocols = dmsScript.Element["Protocols"]?.Elements["Protocol"];
+            if (protocols != null)
+            {
+                foreach (var protocol in protocols)
+                {
+                    _scriptProtocols.Add(new ScriptProtocol(protocol));
                 }
             }
 

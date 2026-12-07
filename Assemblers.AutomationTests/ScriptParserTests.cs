@@ -22,7 +22,14 @@
     <Folder>MyFolder</Folder>
     <Interactivity>Always</Interactivity>
     <SolutionId>Solution_1</SolutionId>
-    <Protocols />
+    <Protocols>
+        <Protocol id=""2"">
+            <Description>My protocol</Description>
+            <Name>MyProtocol</Name>
+            <Version>1.0.0.0</Version>
+            <DefaultElement>200/160</DefaultElement>
+        </Protocol>
+    </Protocols>
     <Memory />
     <Parameters>
         <ScriptParameter id=""1"" type=""string"" values="""">
@@ -35,6 +42,7 @@
 </DMSScript>";
 
             var script = new Script(XmlDocument.Parse(xml));
+            var protocol = script.ScriptProtocols.Single();
             var parameter = script.ScriptParameters.Single();
 
             Assert.AreEqual("Script_1", script.Name);
@@ -45,6 +53,11 @@
             Assert.AreEqual("MyFolder", script.Folder);
             Assert.AreEqual("Always", script.Interactivity);
             Assert.AreEqual("Solution_1", script.SolutionId);
+            Assert.AreEqual(2, protocol.Id);
+            Assert.AreEqual("My protocol", protocol.Description);
+            Assert.AreEqual("MyProtocol", protocol.Name);
+            Assert.AreEqual("1.0.0.0", protocol.Version);
+            Assert.AreEqual("200/160", protocol.DefaultElement);
             Assert.AreEqual(1, parameter.Id);
             Assert.AreEqual("string", parameter.Type);
             Assert.AreEqual(string.Empty, parameter.Values);
