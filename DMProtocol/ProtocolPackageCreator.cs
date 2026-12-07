@@ -1,11 +1,11 @@
-﻿namespace Skyline.DataMiner.CICD.DMProtocol
+namespace Skyline.DataMiner.CICD.DMProtocol
 {
     using System;
+    using System.Collections.Generic;
     using System.IO;
     using System.Linq;
     using System.Text;
     using System.Threading.Tasks;
-    using Microsoft.Extensions.FileSystemGlobbing.Internal.PatternContexts;
     using Skyline.AppInstaller;
     using Skyline.DataMiner.CICD.Assemblers.Common;
     using Skyline.DataMiner.CICD.Assemblers.Protocol;
@@ -42,7 +42,8 @@
             }
 
             /// <summary>
-            /// Creates an <see cref="IAppPackageProtocol"/> instance from the specified repository with the specified name and version.
+            /// Creates an <see cref="IAppPackageProtocol"/> instance from the specified repository with the specified name and version,
+            /// resolving and embedding any connector script Python dependencies declared in the protocol.
             /// </summary>
             /// <param name="logCollector">The log collector.</param>
             /// <param name="repositoryPath">The path of the repository that contains the Protocol solution.</param>
@@ -54,7 +55,11 @@
             /// <exception cref="InvalidOperationException">The protocol does not have a name specified in the Name tag.
             /// -or-
             /// The protocol does not have a version specified in the Version tag.</exception>
-            public static async Task<IAppPackageProtocol> FromRepositoryAsync(ILogCollector logCollector, string repositoryPath, string versionOverride)
+            /// <exception cref="Assemblers.Protocol.ScriptedConnectorManifest.InvalidManifestException">A declared script's <c>manifest.json</c> file is missing, malformed, or fails validation.</exception>
+            /// <exception cref="Assemblers.Protocol.DependencyResolution.Exceptions.RequirementsNotFoundException">A declared script's <c>requirements.txt</c> file does not exist.</exception>
+            /// <exception cref="Assemblers.Protocol.DependencyResolution.Exceptions.ConflictingDependenciesException">Pip detected conflicting dependencies for a declared script.</exception>
+            /// <exception cref="Assemblers.Protocol.DependencyResolution.Exceptions.PipNotFoundException">No valid pip executable could be found on the current system.</exception>
+            public static Task<IAppPackageProtocol> FromRepositoryAsync(ILogCollector logCollector, string repositoryPath, string versionOverride)
             {
                 if (repositoryPath == null) throw new ArgumentNullException(nameof(repositoryPath));
 
@@ -63,6 +68,14 @@
                 if (String.IsNullOrWhiteSpace(repositoryPath)) throw new ArgumentException("Invalid repository path", nameof(repositoryPath));
                 if (!FileSystem.Instance.Directory.Exists(repositoryPath)) throw new System.IO.DirectoryNotFoundException($"Directory '{repositoryPath}' not found.");
 
+                return FromValidatedRepositoryAsync(logCollector, repositoryPath, versionOverride);
+            }
+
+            /// <summary>
+            /// Builds the package from an already-validated <paramref name="repositoryPath"/>.
+            /// </summary>
+            private static async Task<IAppPackageProtocol> FromValidatedRepositoryAsync(ILogCollector logCollector, string repositoryPath, string versionOverride)
+            {
                 string solutionFilePath = FileSystem.Instance.Directory.GetFiles(repositoryPath, "*.sln", System.IO.SearchOption.TopDirectoryOnly)
                                                     .Concat(FileSystem.Instance.Directory.GetFiles(repositoryPath, "*.slnx",
                                                         SearchOption.TopDirectoryOnly))
@@ -91,7 +104,7 @@
                 {
                     protocolBuilder = new ProtocolBuilder(solution, logCollector);
                 }
-                
+
                 var buildResultItems = await protocolBuilder.BuildAsync();
                 string document = buildResultItems.Document;
                 byte[] bytes = Encoding.UTF8.GetBytes(document);
@@ -105,9 +118,15 @@
 
                 AddTemplates(solution, packageBuilder);
 
-                IAppPackageProtocol protocolPackage = packageBuilder.Build();
+                if (solution.Scripts.Count > 0)
+                {
+                    // Dependency resolution/staging for each script is deferred until the package is actually
+                    // created, so the temporary staging directories only need to exist for that single call.
+                    IAppPackageProtocol metadataPackage = packageBuilder.Build();
+                    return new ScriptStagingAppPackageProtocol(logCollector, metadataPackage, packageBuilder, solution.Scripts);
+                }
 
-                return protocolPackage;
+                return packageBuilder.Build();
             }
 
             private static void AddTemplates(ProtocolSolution solution, IAppPackageProtocolBuilder packageBuilder)
@@ -165,12 +184,21 @@
             {
                 string dllsFolderPath = FileSystem.Instance.Path.Combine(FileSystem.Instance.Path.GetFullPath(repositoryPath), "Dlls");
 
-                if (FileSystem.Instance.Directory.Exists(dllsFolderPath))
+                if (!FileSystem.Instance.Directory.Exists(dllsFolderPath))
                 {
-                    foreach (var dll in FileSystem.Instance.Directory.EnumerateFiles(dllsFolder, "*.dll"))
-                    {
-                        packageBuilder.WithAssembly(dll, destinationDllFolder);
-                    }
+                    return;
+                }
+
+                string sourceRoot = dllsFolderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+                foreach (var dll in FileSystem.Instance.Directory.EnumerateFiles(dllsFolder, "*.dll", SearchOption.AllDirectories))
+                {
+                    string dllPath = FileSystem.Instance.Path.GetFullPath(dll);
+                    string relativePath = dllPath.Substring(sourceRoot.Length);
+                    string relativeFolder = FileSystem.Instance.Path.GetDirectoryName(relativePath);
+                    string destinationFolderPath = FileSystem.Instance.Path.Combine(destinationDllFolder, relativeFolder);
+
+                    packageBuilder.WithAssembly(dll, destinationFolderPath);
                 }
             }
         }
