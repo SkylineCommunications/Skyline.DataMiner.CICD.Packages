@@ -13,6 +13,7 @@
     /// </summary>
     public class Script
     {
+        private readonly IList<ScriptParameter> _scriptParameters;
         private readonly IList<ScriptExe> _scriptExes;
 
         /// <summary>
@@ -23,6 +24,7 @@
         public Script(XmlDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
+            _scriptParameters = new List<ScriptParameter>();
             _scriptExes = new List<ScriptExe>();
 
             LoadScript();
@@ -39,6 +41,36 @@
         /// </summary>
         /// <value>The name of the script.</value>
         public string Name { get; private set; }
+
+        /// <summary>
+        /// Gets the description of the script.
+        /// </summary>
+        /// <value>The description of the script.</value>
+        public string Description { get; private set; }
+
+        /// <summary>
+        /// Gets the author of the script.
+        /// </summary>
+        /// <value>The author of the script.</value>
+        public string Author { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the script checks sets.
+        /// </summary>
+        /// <value><c>true</c> if the script checks sets; otherwise, <c>false</c>.</value>
+        public bool CheckSets { get; private set; }
+
+        /// <summary>
+        /// Gets the folder of the script.
+        /// </summary>
+        /// <value>The folder of the script.</value>
+        public string Folder { get; private set; }
+
+        /// <summary>
+        /// Gets the script parameters.
+        /// </summary>
+        /// <value>The script parameters.</value>
+        public IEnumerable<ScriptParameter> ScriptParameters => _scriptParameters;
 
         /// <summary>
         /// Gets the Exe blocks of the Automation script.
@@ -98,7 +130,20 @@
                 return;
             }
 
+            Description = dmsScript.Element["Description"]?.InnerText?.Trim();
+            Author = dmsScript.Element["Author"]?.InnerText?.Trim();
+            CheckSets = Boolean.TryParse(dmsScript.Element["CheckSets"]?.InnerText?.Trim(), out bool checkSets) && checkSets;
+            Folder = dmsScript.Element["Folder"]?.InnerText?.Trim();
             Name = dmsScript.Element["Name"]?.InnerText?.Trim();
+
+            var parameters = dmsScript.Element["Parameters"]?.Elements["ScriptParameter"];
+            if (parameters != null)
+            {
+                foreach (var parameter in parameters)
+                {
+                    _scriptParameters.Add(new ScriptParameter(parameter));
+                }
+            }
 
             var exes = dmsScript.Element["Script"]?.Elements["Exe"];
             if (exes == null)
