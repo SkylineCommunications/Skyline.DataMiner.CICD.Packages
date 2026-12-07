@@ -30,7 +30,11 @@
             <DefaultElement>200/160</DefaultElement>
         </Protocol>
     </Protocols>
-    <Memory />
+    <Memory>
+        <File id=""3"" volatile=""true"">
+            <Description>MyMemoryFile</Description>
+        </File>
+    </Memory>
     <Parameters>
         <ScriptParameter id=""1"" type=""string"" values="""">
             <Description>Reservation ID</Description>
@@ -42,6 +46,7 @@
 </DMSScript>";
 
             var script = new Script(XmlDocument.Parse(xml));
+            var memoryFile = script.ScriptMemoryFiles.Single();
             var protocol = script.ScriptProtocols.Single();
             var parameter = script.ScriptParameters.Single();
 
@@ -53,6 +58,9 @@
             Assert.AreEqual("MyFolder", script.Folder);
             Assert.AreEqual("Always", script.Interactivity);
             Assert.AreEqual("Solution_1", script.SolutionId);
+            Assert.AreEqual(3, memoryFile.Id);
+            Assert.IsTrue(memoryFile.Volatile);
+            Assert.AreEqual("MyMemoryFile", memoryFile.Description);
             Assert.AreEqual(2, protocol.Id);
             Assert.AreEqual("My protocol", protocol.Description);
             Assert.AreEqual("MyProtocol", protocol.Name);

@@ -14,6 +14,7 @@
     public class Script
     {
         private readonly IList<ScriptParameter> _scriptParameters;
+        private readonly IList<ScriptMemoryFile> _scriptMemoryFiles;
         private readonly IList<ScriptProtocol> _scriptProtocols;
         private readonly IList<ScriptExe> _scriptExes;
 
@@ -26,6 +27,7 @@
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
             _scriptParameters = new List<ScriptParameter>();
+            _scriptMemoryFiles = new List<ScriptMemoryFile>();
             _scriptProtocols = new List<ScriptProtocol>();
             _scriptExes = new List<ScriptExe>();
 
@@ -91,6 +93,12 @@
         /// </summary>
         /// <value>The script parameters.</value>
         public IEnumerable<ScriptParameter> ScriptParameters => _scriptParameters;
+
+        /// <summary>
+        /// Gets the memory files of the script.
+        /// </summary>
+        /// <value>The memory files of the script.</value>
+        public IEnumerable<ScriptMemoryFile> ScriptMemoryFiles => _scriptMemoryFiles;
 
         /// <summary>
         /// Gets the protocols of the script.
@@ -171,6 +179,15 @@
                 foreach (var parameter in parameters)
                 {
                     _scriptParameters.Add(new ScriptParameter(parameter));
+                }
+            }
+
+            var memoryFiles = dmsScript.Element["Memory"]?.Elements["File"];
+            if (memoryFiles != null)
+            {
+                foreach (var memoryFile in memoryFiles)
+                {
+                    _scriptMemoryFiles.Add(new ScriptMemoryFile(memoryFile));
                 }
             }
 
