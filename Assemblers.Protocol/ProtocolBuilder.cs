@@ -50,6 +50,11 @@
 
             foreach (var p in solution.Projects)
             {
+                if (String.Equals(FileSystem.Instance.Path.GetExtension(p.AbsolutePath), ".pyproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 Projects[p.Name] = solution.LoadProject(p);
             }
         }
