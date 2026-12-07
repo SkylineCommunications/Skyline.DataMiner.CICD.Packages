@@ -13,6 +13,7 @@
     /// </summary>
     public class Script
     {
+        private readonly IList<ScriptCredential> _scriptCredentials;
         private readonly IList<ScriptParameter> _scriptParameters;
         private readonly IList<ScriptMemoryFile> _scriptMemoryFiles;
         private readonly IList<ScriptProtocol> _scriptProtocols;
@@ -26,6 +27,7 @@
         public Script(XmlDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
+            _scriptCredentials = new List<ScriptCredential>();
             _scriptParameters = new List<ScriptParameter>();
             _scriptMemoryFiles = new List<ScriptMemoryFile>();
             _scriptProtocols = new List<ScriptProtocol>();
@@ -87,6 +89,12 @@
         /// </summary>
         /// <value>The solution ID of the script.</value>
         public string SolutionId { get; private set; }
+
+        /// <summary>
+        /// Gets the credentials of the script.
+        /// </summary>
+        /// <value>The credentials of the script.</value>
+        public IEnumerable<ScriptCredential> ScriptCredentials => _scriptCredentials;
 
         /// <summary>
         /// Gets the script parameters.
@@ -172,6 +180,15 @@
             Interactivity = dmsScript.Element["Interactivity"]?.InnerText?.Trim();
             Name = dmsScript.Element["Name"]?.InnerText?.Trim();
             SolutionId = dmsScript.Element["SolutionId"]?.InnerText?.Trim();
+
+            var credentials = dmsScript.Element["Credentials"]?.Elements["Credential"];
+            if (credentials != null)
+            {
+                foreach (var credential in credentials)
+                {
+                    _scriptCredentials.Add(new ScriptCredential(credential));
+                }
+            }
 
             var parameters = dmsScript.Element["Parameters"]?.Elements["ScriptParameter"];
             if (parameters != null)

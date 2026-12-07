@@ -22,6 +22,13 @@
     <Folder>MyFolder</Folder>
     <Interactivity>Always</Interactivity>
     <SolutionId>Solution_1</SolutionId>
+    <Credentials>
+        <Credential id=""1"">
+            <Name>MyCredential</Name>
+            <CredentialId>credential-id</CredentialId>
+            <Type>Token</Type>
+        </Credential>
+    </Credentials>
     <Protocols>
         <Protocol id=""2"">
             <Description>My protocol</Description>
@@ -46,6 +53,7 @@
 </DMSScript>";
 
             var script = new Script(XmlDocument.Parse(xml));
+            var credential = script.ScriptCredentials.Single();
             var memoryFile = script.ScriptMemoryFiles.Single();
             var protocol = script.ScriptProtocols.Single();
             var parameter = script.ScriptParameters.Single();
@@ -58,6 +66,10 @@
             Assert.AreEqual("MyFolder", script.Folder);
             Assert.AreEqual("Always", script.Interactivity);
             Assert.AreEqual("Solution_1", script.SolutionId);
+            Assert.AreEqual(1, credential.Id);
+            Assert.AreEqual("MyCredential", credential.Name);
+            Assert.AreEqual("credential-id", credential.CredentialId);
+            Assert.AreEqual("Token", credential.Type);
             Assert.AreEqual(3, memoryFile.Id);
             Assert.IsTrue(memoryFile.Volatile);
             Assert.AreEqual("MyMemoryFile", memoryFile.Description);
