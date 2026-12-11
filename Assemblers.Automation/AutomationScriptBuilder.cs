@@ -38,6 +38,7 @@
         private readonly string directoryForNuGetConfig;
         private readonly ReferenceProjectEvaluationCache referenceProjectEvaluations = new ReferenceProjectEvaluationCache();
         private const int MaxReferenceRecursionDepth = 100;
+        private List<PackageIdentity> solutionPackageIdentities;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AutomationScriptBuilder"/> class.
@@ -155,6 +156,15 @@
         private IEnumerable<Script> AllScripts { get; }
 
         /// <summary>
+        /// Gets or sets the cache to share with the other builders of the same packaging run.
+        /// </summary>
+        /// <value>The shared cache, or <see langword="null"/> to use a cache that only lives for a single <see cref="BuildAsync"/> call. Default: <see langword="null"/>.</value>
+        /// <remarks>Assign the same <see cref="AutomationScriptBuildCache"/> to all builders of a packaging run, so that referenced projects are evaluated once per run instead of once per script.</remarks>
+        public AutomationScriptBuildCache BuildCache { get; set; }
+
+        private ReferenceProjectEvaluationCache ReferenceProjectEvaluations => BuildCache?.ReferenceProjectEvaluations ?? referenceProjectEvaluations;
+
+        /// <summary>
         /// Combines all the cs files in the project into a single string.
         /// </summary>
         /// <param name="project">Project.</param>
@@ -207,6 +217,7 @@
         public async Task<BuildResultItems> BuildAsync()
         {
             referenceProjectEvaluations.Clear();
+            solutionPackageIdentities = null;
             var xmlEdit = new EditXml.XmlDocument(Document);
 
             UpdateSolutionIdElement(xmlEdit);
@@ -313,20 +324,8 @@
             }
             else
             {
-                var solutionPackageIdentities = GetPackageIdentities(DataMinerSolutionProjects.Where(solProject => solProject.PackageReferences != null)
-                                                                                     .SelectMany(solProject => solProject.PackageReferences)
-                                                                                     .Distinct());
-
-                foreach (var solutionProject in DataMinerSolutionProjects)
-                {
-                    solutionPackageIdentities.AddRange(GetHarvestedReferencedProjects(solutionProject)
-                        .SelectMany(reference => reference.DirectPackageReferences));
-                }
-
-                solutionPackageIdentities = solutionPackageIdentities.Distinct(PackageIdentityComparer.Default).ToList();
-
                 nugetAssemblyData = await packageReferenceProcessor.ProcessAsync(packageIdentities,
-                    solutionPackageIdentities,
+                    GetSolutionPackageIdentities(),
                     project.TargetFrameworkMoniker,
                     DevPackHelper.AutomationDevPackNuGetDependenciesIncludingTransitive)
                     .ConfigureAwait(false);
@@ -338,39 +337,63 @@
             return nugetAssemblyData;
         }
 
+        private List<PackageIdentity> GetSolutionPackageIdentities()
+        {
+            // The same for every Exe block of this script, so compute it once per build.
+            if (solutionPackageIdentities != null)
+            {
+                return solutionPackageIdentities;
+            }
+
+            var identities = GetPackageIdentities(DataMinerSolutionProjects.Where(solProject => solProject.PackageReferences != null)
+                                                                           .SelectMany(solProject => solProject.PackageReferences)
+                                                                           .Distinct());
+
+            foreach (var solutionProject in DataMinerSolutionProjects)
+            {
+                identities.AddRange(GetHarvestedReferencedProjects(solutionProject)
+                    .SelectMany(reference => reference.DirectPackageReferences));
+            }
+
+            solutionPackageIdentities = identities.Distinct(PackageIdentityComparer.Default).ToList();
+            return solutionPackageIdentities;
+        }
+
         private List<ReferencedProjectInfo> GetHarvestedReferencedProjects(Project project)
         {
-
             var harvestedReferencedProjects = new List<ReferencedProjectInfo>();
             var visitedProjectPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var projectDirectory = project.ProjectDirectory ?? Path.GetDirectoryName(project.Path) ?? ".";
 
-            CollectHarvestedReferencedProjects(project, harvestedReferencedProjects, visitedProjectPaths, project.TargetFrameworkMoniker, 0);
+            CollectHarvestedReferencedProjects(project.AssemblyName, project.Path, projectDirectory, project.Configuration, project.TargetFrameworkMoniker,
+                project.ProjectReferences, harvestedReferencedProjects, visitedProjectPaths, 0);
 
             return harvestedReferencedProjects;
         }
 
-        private void CollectHarvestedReferencedProjects(Project project, List<ReferencedProjectInfo> harvestedReferencedProjects, HashSet<string> visitedProjectPaths, string requestedTargetFramework, int depth)
+        private void CollectHarvestedReferencedProjects(string projectName, string projectPath, string projectDirectory, string configuration, string requestedTargetFramework,
+            IEnumerable<ProjectReference> projectReferences, List<ReferencedProjectInfo> harvestedReferencedProjects, HashSet<string> visitedProjectPaths, int depth)
         {
             if (depth >= MaxReferenceRecursionDepth)
             {
-                throw new AssemblerException($"Project-reference harvesting exceeded {MaxReferenceRecursionDepth} levels at '{project.Path}'.");
+                throw new AssemblerException($"Project-reference harvesting exceeded {MaxReferenceRecursionDepth} levels at '{projectPath}'.");
             }
 
-            if (project?.ProjectReferences == null)
+            if (projectReferences == null)
             {
                 return;
             }
 
-            foreach (var pr in project.ProjectReferences)
+            foreach (var pr in projectReferences)
             {
-                if (IsAutomationScriptLibraryReference(project, pr))
+                if (IsAutomationScriptLibraryReference(projectName, pr))
                 {
                     LogDebug(
                         $"Skipping DLL harvesting for Automation script library reference: {pr.Name}");
 
                     continue;
                 }
-                if (!TryGetReferencedProjectInfo(project, pr, requestedTargetFramework, out var referencedProjectInfo))
+                if (!TryGetReferencedProjectInfo(projectDirectory, configuration, pr, requestedTargetFramework, out var referencedProjectInfo))
                 {
                     continue;
                 }
@@ -380,35 +403,21 @@
                     continue;
                 }
 
-                if (!harvestedReferencedProjects.Any(x => String.Equals(x.ProjectPath, referencedProjectInfo.ProjectPath, StringComparison.OrdinalIgnoreCase)))
-                {
-                    harvestedReferencedProjects.Add(referencedProjectInfo);
-                }
-
                 if (!visitedProjectPaths.Add(referencedProjectInfo.ProjectPath))
                 {
                     continue;
                 }
-                var referencedProject = LoadReferencedProject(referencedProjectInfo);
-                CollectHarvestedReferencedProjects(referencedProject, harvestedReferencedProjects, visitedProjectPaths, referencedProjectInfo.TargetFramework, depth + 1);
+
+                harvestedReferencedProjects.Add(referencedProjectInfo);
+
+                // Recurse on the references captured during the evaluation: loading the project again would also read all of its source files.
+                CollectHarvestedReferencedProjects(referencedProjectInfo.AssemblyName, referencedProjectInfo.ProjectPath, Path.GetDirectoryName(referencedProjectInfo.ProjectPath),
+                    referencedProjectInfo.Configuration, referencedProjectInfo.TargetFramework, referencedProjectInfo.ProjectReferences,
+                    harvestedReferencedProjects, visitedProjectPaths, depth + 1);
             }
         }
 
-        private static Project LoadReferencedProject(ReferencedProjectInfo referencedProjectInfo)
-        {
-            var buildProperties = new Dictionary<string, string>();
-            if (!String.IsNullOrWhiteSpace(referencedProjectInfo.TargetFramework))
-            {
-                buildProperties["TargetFramework"] = referencedProjectInfo.TargetFramework;
-            }
-            if (!String.IsNullOrWhiteSpace(referencedProjectInfo.Configuration))
-            {
-                buildProperties["Configuration"] = referencedProjectInfo.Configuration;
-            }
-            return Project.Load(referencedProjectInfo.ProjectPath, buildProperties);
-        }
-
-        private bool TryGetReferencedProjectInfo(Project project, ProjectReference pr, string requestedTargetFramework, out ReferencedProjectInfo referencedProjectInfo)
+        private bool TryGetReferencedProjectInfo(string projectDirectory, string configuration, ProjectReference pr, string requestedTargetFramework, out ReferencedProjectInfo referencedProjectInfo)
         {
             referencedProjectInfo = null;
 
@@ -418,17 +427,16 @@
                     return false;
                 }
 
-                var baseDir = project.ProjectDirectory ?? Path.GetDirectoryName(project.Path) ?? ".";
                 var fullRefPath = Path.IsPathRooted(projectReferencePath)
                     ? projectReferencePath
-                    : Path.GetFullPath(Path.Combine(baseDir, projectReferencePath));
+                    : Path.GetFullPath(Path.Combine(projectDirectory, projectReferencePath));
 
                 if (!File.Exists(fullRefPath))
                 {
                     throw new FileNotFoundException($"Referenced project does not exist: {fullRefPath}", fullRefPath);
                 }
 
-                referencedProjectInfo = referenceProjectEvaluations.Evaluate(fullRefPath, requestedTargetFramework, project.Configuration);
+                referencedProjectInfo = ReferenceProjectEvaluations.Evaluate(fullRefPath, requestedTargetFramework, configuration);
                 if (referencedProjectInfo == null)
                 {
                     LogDebug($"TryGetReferencedProjectInfo|Referenced project file is invalid: {fullRefPath}");
@@ -801,20 +809,20 @@
 
             return files;
         }
-        private bool IsAutomationScriptLibraryReference(Project project, ProjectReference projectReference)
+        private bool IsAutomationScriptLibraryReference(string referencingProjectName, ProjectReference projectReference)
         {
             if (projectReference.Name == "AutomationScript_ClassLibrary")
             {
                 return Model.ScriptExes.Any(x => String.Equals(x.LibraryName, "DIS Class Library", StringComparison.OrdinalIgnoreCase));
             }
 
-            if (FindExeBlockReferenceInScript(project, projectReference) != null)
+            if (FindExeBlockReferenceInScript(referencingProjectName, projectReference) != null)
             {
                 return true;
             }
 
             var (_, scriptExe) =
-                FindExeFromOtherScript(project, projectReference.Name);
+                FindExeFromOtherScript(referencingProjectName, projectReference.Name);
 
             return scriptExe != null;
         }
@@ -837,7 +845,7 @@
                 }
                 else
                 {
-                    refExe = FindExeBlockReferenceInScript(project, r);
+                    refExe = FindExeBlockReferenceInScript(project.AssemblyName, r);
                 }
 
                 if (refExe != null)
@@ -853,7 +861,7 @@
                 }
 
                 // Find exe from another script
-                (string scriptName, ScriptExe scriptExe) = FindExeFromOtherScript(project, r.Name);
+                (string scriptName, ScriptExe scriptExe) = FindExeFromOtherScript(project.AssemblyName, r.Name);
 
                 if (scriptExe != null)
                 {
@@ -867,7 +875,7 @@
             }
         }
 
-        private (string scriptName, ScriptExe scriptExe) FindExeFromOtherScript(Project project, string referencedProjectName)
+        private (string scriptName, ScriptExe scriptExe) FindExeFromOtherScript(string referencingProjectName, string referencedProjectName)
         {
             // Check if the exe block belongs to another script.
             foreach (var script in AllScripts)
@@ -880,7 +888,7 @@
                         if (String.IsNullOrWhiteSpace(exe.LibraryName))
                         {
                             throw new AssemblerException(
-                                $"Missing 'libraryName' param on exe {exe.Id} (project '{projectName}') which is referenced by project '{project.AssemblyName}'");
+                                $"Missing 'libraryName' param on exe {exe.Id} (project '{projectName}') which is referenced by project '{referencingProjectName}'");
                         }
 
                         return (script.Name, exe);
@@ -891,7 +899,7 @@
             return (null, null);
         }
 
-        private ScriptExe FindExeBlockReferenceInScript(Project project, ProjectReference r)
+        private ScriptExe FindExeBlockReferenceInScript(string referencingProjectName, ProjectReference r)
         {
             ScriptExe refExe = null;
 
@@ -903,7 +911,7 @@
                 {
                     if (String.IsNullOrWhiteSpace(exe.LibraryName))
                     {
-                        throw new AssemblerException($"Missing 'libraryName' param on exe {exe.Id} (project '{projectName}') which is referenced by project '{project.AssemblyName}'");
+                        throw new AssemblerException($"Missing 'libraryName' param on exe {exe.Id} (project '{projectName}') which is referenced by project '{referencingProjectName}'");
                     }
 
                     refExe = exe;

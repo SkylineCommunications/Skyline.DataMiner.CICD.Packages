@@ -14,6 +14,7 @@ namespace Assemblers.AutomationTests
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
     using Skyline.DataMiner.CICD.Assemblers.Automation;
+    using Skyline.DataMiner.CICD.Assemblers.Common;
     using Skyline.DataMiner.CICD.Assemblers.Common.VisualStudio.Projects;
     using Skyline.DataMiner.CICD.Packages.TestHelpers;
     using Skyline.DataMiner.CICD.Parsers.Automation.Xml;
@@ -154,6 +155,90 @@ namespace Assemblers.AutomationTests
                 result.Assemblies.Should().ContainSingle(value => value.DllImport.EndsWith("Fixture.Runtime.dll", StringComparison.OrdinalIgnoreCase));
                 result.Assemblies.Should().ContainSingle(value => value.DllImport.EndsWith(project == first ? "Older.dll" : "Selected.dll", StringComparison.OrdinalIgnoreCase));
             }
+        }
+
+        [TestMethod]
+        public async Task BuildAsync_SolutionRunnerWithSharedBuildCache_EvaluatesEachLibraryOncePerRun()
+        {
+            using var fixture = new BuildOnlyPackageFixture();
+            string shared = CreateLibrary(fixture, "Shared", "net48", new[]
+            {
+                new PackageReference(BuildOnlyPackageFixture.RuntimePackageId, "1.0.0"),
+            });
+            string left = CreateLibrary(fixture, "Left", "net48", Array.Empty<PackageReference>(), shared);
+            var projects = new[] { "First", "Second", "Third" }
+                .Select(name => CreateScriptProject(fixture, name, new[] { left }, Array.Empty<PackageReference>()))
+                .ToArray();
+            var scripts = projects.Select(project => CreateScript(project.AssemblyName)).ToArray();
+            var evaluations = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var buildCache = new AutomationScriptBuildCache((path, framework, configuration) =>
+            {
+                evaluations[path] = evaluations.TryGetValue(path, out int count) ? count + 1 : 1;
+                return MSBuildHelpers.EvaluateReferenceProject(path, framework, configuration);
+            });
+
+            foreach (var project in projects)
+            {
+                var script = scripts.Single(value => value.Name == project.AssemblyName);
+                var builder = new AutomationScriptBuilder("HarvestingSolution", script,
+                    new Dictionary<string, Project> { [project.AssemblyName] = project }, projects, scripts, fixture.RootPath)
+                {
+                    BuildCache = buildCache,
+                };
+
+                var result = await builder.BuildAsync().ConfigureAwait(false);
+
+                result.Assemblies.Should().HaveCount(3);
+                foreach (string name in new[] { @"\Left.dll", @"\Shared.dll", "Fixture.Runtime.dll" })
+                {
+                    result.Assemblies.Should().ContainSingle(value => value.DllImport.Replace('/', '\\').EndsWith(name, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+
+            evaluations.Should().HaveCount(2).And.ContainKeys(left, shared);
+            evaluations.Values.Should().OnlyContain(count => count == 1);
+        }
+
+        [TestMethod]
+        public async Task BuildAsync_TransitiveLibraries_HarvestsWithoutReloadingLibraryProjects()
+        {
+            using var fixture = new BuildOnlyPackageFixture();
+            string left = Path.Combine(fixture.RootPath, "Left.csproj");
+            string shared = Path.Combine(fixture.RootPath, "Shared.csproj");
+            foreach (string library in new[] { left, shared })
+            {
+                // MSBuild can't load an empty project file, so only the evaluation below may be used for harvesting.
+                File.WriteAllText(library, String.Empty);
+                File.WriteAllText(Path.ChangeExtension(library, ".dll"), String.Empty);
+            }
+
+            var buildCache = new AutomationScriptBuildCache((path, framework, configuration) =>
+            {
+                string name = Path.GetFileNameWithoutExtension(path);
+                return new ReferencedProjectInfo(path)
+                {
+                    PackageId = "Fixture.Library." + name,
+                    AssemblyName = name,
+                    AssemblyVersion = "1.2.3.4",
+                    TargetFramework = "net48",
+                    OutputType = "Library",
+                    TargetPath = Path.ChangeExtension(path, ".dll"),
+                    ProjectReferences = name == "Left" ? new[] { new ProjectReference("Shared", shared) } : Array.Empty<ProjectReference>(),
+                };
+            });
+            var project = CreateScriptProject(fixture, "NoReload", new[] { left }, Array.Empty<PackageReference>());
+            Script script = CreateScript(project.AssemblyName);
+            var builder = new AutomationScriptBuilder(script,
+                new Dictionary<string, Project> { [project.AssemblyName] = project }, new[] { script }, fixture.RootPath)
+            {
+                BuildCache = buildCache,
+            };
+
+            var result = await builder.BuildAsync().ConfigureAwait(false);
+
+            result.Assemblies.Select(value => value.DllImport).Should().BeEquivalentTo(
+                "fixture.library.left/1.2.3.4/lib/net48/Left.dll",
+                "fixture.library.shared/1.2.3.4/lib/net48/Shared.dll");
         }
 
         [TestMethod]
