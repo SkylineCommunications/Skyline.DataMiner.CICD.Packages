@@ -2,6 +2,9 @@ namespace Assemblers.AutomationTests
 {
     using System;
     using System.IO;
+    using System.Linq;
+    using System.Threading;
+    using System.Threading.Tasks;
 
     using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -59,6 +62,56 @@ namespace Assemblers.AutomationTests
             Assert.AreEqual(4, evaluations);
             Assert.AreEqual("netstandard2.0", otherFramework.TargetFramework);
             Assert.AreEqual("Release", otherConfiguration.Configuration);
+        }
+
+        [TestMethod]
+        [Timeout(30000)]
+        public void Evaluate_ConcurrentRequestsForSameReference_EvaluatesOnce()
+        {
+            int evaluations = 0;
+            var cache = new ReferenceProjectEvaluationCache((path, framework, configuration) =>
+            {
+                Interlocked.Increment(ref evaluations);
+                Thread.Sleep(50);
+                return new ReferencedProjectInfo(path);
+            });
+            string path = Path.Combine(Path.GetTempPath(), "HarvestCacheLibrary.csproj");
+            using var start = new ManualResetEventSlim();
+
+            var requests = Enumerable.Range(0, 8)
+                .Select(_ => Task.Run(() =>
+                {
+                    start.Wait();
+                    return cache.Evaluate(path, "net48", "Debug");
+                }))
+                .ToArray();
+            start.Set();
+            Task.WaitAll(requests);
+
+            Assert.AreEqual(1, evaluations);
+            Assert.IsTrue(requests.All(request => ReferenceEquals(request.Result, requests[0].Result)));
+        }
+
+        [TestMethod]
+        public void Evaluate_FailedEvaluation_EvaluatesAgainOnNextRequest()
+        {
+            int evaluations = 0;
+            var cache = new ReferenceProjectEvaluationCache((path, framework, configuration) =>
+            {
+                if (++evaluations == 1)
+                {
+                    throw new InvalidOperationException("Evaluation failed.");
+                }
+
+                return new ReferencedProjectInfo(path);
+            });
+            string path = Path.Combine(Path.GetTempPath(), "HarvestCacheLibrary.csproj");
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => cache.Evaluate(path, "net48", "Debug"));
+            var retried = cache.Evaluate(path, "net48", "Debug");
+
+            Assert.AreEqual(2, evaluations);
+            Assert.IsNotNull(retried);
         }
 
         [TestMethod]
