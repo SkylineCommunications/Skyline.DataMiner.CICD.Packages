@@ -10,6 +10,8 @@ using NuGet.Packaging.Core;
 using NuGet.Versioning;
 using Skyline.DataMiner.CICD.Assemblers.Common;
 
+using ProjectReference = Skyline.DataMiner.CICD.Assemblers.Common.VisualStudio.Projects.ProjectReference;
+
 namespace Skyline.DataMiner.CICD.Assemblers.Automation
 {
     /// <summary>
@@ -127,8 +129,25 @@ namespace Skyline.DataMiner.CICD.Assemblers.Automation
                 OutputType = outputType,
                 AssemblyVersion = assemblyVersion,
                 DirectPackageReferences = GetDirectPackageReferences(msproj),
+                ProjectReferences = GetProjectReferences(msproj),
             };
             }
+        }
+
+        private static List<ProjectReference> GetProjectReferences(Microsoft.Build.Evaluation.Project project)
+        {
+            return project.GetItems("ProjectReference")
+                          .Select(item =>
+                          {
+                              string name = item.GetMetadataValue("Name");
+                              if (string.IsNullOrEmpty(name))
+                              {
+                                  name = Path.GetFileNameWithoutExtension(item.EvaluatedInclude);
+                              }
+
+                              return new ProjectReference(name, item.GetMetadataValue("FullPath"), item.GetMetadataValue("Project"));
+                          })
+                          .ToList();
         }
 
         private static List<PackageIdentity> GetDirectPackageReferences(Microsoft.Build.Evaluation.Project project)

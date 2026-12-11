@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using NuGet.Packaging.Core;
+using Skyline.DataMiner.CICD.Assemblers.Common.VisualStudio.Projects;
 
 namespace Skyline.DataMiner.CICD.Assemblers.Common
 {
@@ -57,6 +58,11 @@ namespace Skyline.DataMiner.CICD.Assemblers.Common
         /// Tells the system which dependencies/references to include.
         /// </summary>
         public IReadOnlyList<PackageIdentity> DirectPackageReferences { get; set; } = Array.Empty<PackageIdentity>();
+
+        /// <summary>
+        /// Gets or sets the project references of the referenced project itself, with <see cref="ProjectReference.Path"/> resolved to a full path.
+        /// </summary>
+        public IReadOnlyList<ProjectReference> ProjectReferences { get; set; } = Array.Empty<ProjectReference>();
         /// <summary>
         /// Constructor for the <see cref="ReferencedProjectInfo"/> class.
         /// </summary>

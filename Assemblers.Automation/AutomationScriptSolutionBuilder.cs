@@ -50,6 +50,7 @@
         public async Task<List<KeyValuePair<Script, BuildResultItems>>> BuildAsync()
         {
             var allScripts = new ConcurrentBag<Script>(_automationScriptSolution.Scripts.Select(s => s.Script));
+            var buildCache = new AutomationScriptBuildCache();
 
             ConcurrentBag<KeyValuePair<Script, BuildResultItems>> results = new ConcurrentBag<KeyValuePair<Script, BuildResultItems>>();
             var tasks = _automationScriptSolution.Scripts.Select(async item =>
@@ -76,6 +77,8 @@
                 {
                     builder = new AutomationScriptBuilder(script, projects, allScripts, logCollector, _automationScriptSolution.SolutionDirectory);
                 }
+
+                builder.BuildCache = buildCache;
 
                 var buildResult = await builder.BuildAsync().ConfigureAwait(false);
                 results.Add(new KeyValuePair<Script, BuildResultItems>(script, buildResult));

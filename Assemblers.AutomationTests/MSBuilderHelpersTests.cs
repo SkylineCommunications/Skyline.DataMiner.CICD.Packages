@@ -184,6 +184,48 @@ namespace Assemblers.AutomationTests
                 Directory.Delete(dir, true);
             }
         }
+
+        [TestMethod]
+        public void EvaluateReferenceProject_LibraryWithProjectReferences_ReadsReferencesOfSelectedFrameworkAsFullPaths()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            Directory.CreateDirectory(Path.Combine(dir, "LibraryB"));
+
+            try
+            {
+                var libraryBPath = Path.Combine(dir, "LibraryB", "LibraryB.csproj");
+                File.WriteAllText(libraryBPath, """
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup>
+                        <TargetFramework>net48</TargetFramework>
+                      </PropertyGroup>
+                    </Project>
+                    """);
+
+                var libraryAPath = Path.Combine(dir, "LibraryA.csproj");
+                File.WriteAllText(libraryAPath, """
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup>
+                        <TargetFrameworks>net48;net10.0</TargetFrameworks>
+                      </PropertyGroup>
+                      <ItemGroup>
+                        <ProjectReference Include="LibraryB\LibraryB.csproj" />
+                        <ProjectReference Include="ModernOnly\ModernOnly.csproj" Condition="'$(TargetFramework)' == 'net10.0'" />
+                      </ItemGroup>
+                    </Project>
+                    """);
+
+                var info = MSBuildHelpers.EvaluateReferenceProject(libraryAPath, "net48");
+
+                Assert.HasCount(1, info.ProjectReferences);
+                Assert.AreEqual("LibraryB", info.ProjectReferences[0].Name);
+                Assert.AreEqual(libraryBPath, info.ProjectReferences[0].Path);
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
     }
     
     }
