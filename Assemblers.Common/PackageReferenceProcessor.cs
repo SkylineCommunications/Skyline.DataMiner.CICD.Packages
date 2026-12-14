@@ -2,6 +2,7 @@
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Linq;
     using System.Runtime.InteropServices;
     using System.Threading;
@@ -164,6 +165,7 @@
         public async Task<NuGetPackageAssemblyData> ProcessAsync(IList<PackageIdentity> projectPackages, string targetFrameworkMoniker, IReadOnlyCollection<string> defaultIncludedFilesNuGetPackages)
         {
             var cancellationToken = CancellationToken.None;
+            var totalStopwatch = Stopwatch.StartNew();
 
             var provider = DefaultFrameworkNameProvider.Instance;
             NuGetFramework nugetFramework = NuGetFramework.ParseFrameworkName(targetFrameworkMoniker, provider);
@@ -173,7 +175,9 @@
                 cacheContext.MaxAge = DateTimeOffset.UtcNow;
 
                 var allDependenciesPackageInfos = new HashSet<SourcePackageDependencyInfo>(PackageIdentityComparer.Default);
+                var sourceLookups = new SourceLookupTimings();
 
+                var stopwatch = Stopwatch.StartNew();
                 var filteredProjectPackages = new List<PackageIdentity>();
                 foreach (var projectPackage in projectPackages)
                 {
@@ -183,14 +187,21 @@
                     {
                         filteredProjectPackages.Add(packageIdentity);
 
-                        await AddPackagesAndDependenciesAsync(packageIdentity, cacheContext, nugetFramework, nuGetLogger, repositories, allDependenciesPackageInfos, cancellationToken).ConfigureAwait(false);
+                        await AddPackagesAndDependenciesAsync(packageIdentity, cacheContext, nugetFramework, nuGetLogger, repositories, allDependenciesPackageInfos, sourceLookups, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
-                var unifiedPackages = GetResolvedPackages(sourceRepositoryProvider, nuGetLogger, filteredProjectPackages, allDependenciesPackageInfos, false);
+                LogTiming("Collect dependencies", stopwatch, $"{filteredProjectPackages.Count} project packages, {allDependenciesPackageInfos.Count} packages in graph, {sourceLookups}");
 
+                stopwatch.Restart();
+                var unifiedPackages = GetResolvedPackages(sourceRepositoryProvider, nuGetLogger, filteredProjectPackages, allDependenciesPackageInfos, false).ToList();
+                LogTiming("Resolve versions", stopwatch, $"{unifiedPackages.Count} packages selected");
+
+                stopwatch.Restart();
                 var references = await ProcessPackagesAsync(unifiedPackages, allDependenciesPackageInfos, nugetFramework, defaultIncludedFilesNuGetPackages);
+                LogTiming("Extract assemblies", stopwatch);
 
+                LogTiming("Process packages", totalStopwatch, $"target framework: '{targetFrameworkMoniker}'");
                 return references;
             }
         }
@@ -207,6 +218,7 @@
         public async Task<NuGetPackageAssemblyData> ProcessAsync(IList<PackageIdentity> projectPackages, IList<PackageIdentity> solutionPackages, string targetFrameworkMoniker, IReadOnlyCollection<string> defaultIncludedFilesNuGetPackages)
         {
             var cancellationToken = CancellationToken.None;
+            var totalStopwatch = Stopwatch.StartNew();
 
             var provider = DefaultFrameworkNameProvider.Instance;
             NuGetFramework nugetFramework = NuGetFramework.ParseFrameworkName(targetFrameworkMoniker, provider);
@@ -216,7 +228,9 @@
                 cacheContext.MaxAge = DateTimeOffset.UtcNow;
 
                 var allSolutionDependenciesPackageInfos = new HashSet<SourcePackageDependencyInfo>(PackageIdentityComparer.Default);
+                var sourceLookups = new SourceLookupTimings();
 
+                var stopwatch = Stopwatch.StartNew();
                 var filteredProjectPackages = new List<PackageIdentity>();
 
                 foreach (var projectPackage in projectPackages)
@@ -235,17 +249,24 @@
                     // Verify whether the specified package version actually is available.
                     var packageIdentity = await GetPackageIdentityAsync(solutionPackage, cacheContext, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException($"Cannot find package {solutionPackage.Id}, version {solutionPackage.Version}.");
 
-                    await AddSolutionPackageAndDependenciesAsync(packageIdentity, cacheContext, nugetFramework, nuGetLogger, repositories, allSolutionDependenciesPackageInfos, defaultIncludedFilesNuGetPackages, cancellationToken).ConfigureAwait(false);
+                    await AddSolutionPackageAndDependenciesAsync(packageIdentity, cacheContext, nugetFramework, nuGetLogger, repositories, allSolutionDependenciesPackageInfos, defaultIncludedFilesNuGetPackages, sourceLookups, cancellationToken).ConfigureAwait(false);
                 }
 
+                LogTiming("Collect solution dependencies", stopwatch, $"{solutionPackages.Count} solution packages, {allSolutionDependenciesPackageInfos.Count} packages in graph, {sourceLookups}");
+
+                stopwatch.Restart();
                 var (allSolutionDependenciesPackageInfosUpdated, relaxedPackageInfo) = RelaxVersionConstraints(allSolutionDependenciesPackageInfos);
 
-                var unifiedPackages = GetResolvedPackages(sourceRepositoryProvider, nuGetLogger, filteredProjectPackages, allSolutionDependenciesPackageInfosUpdated, true);
+                var unifiedPackages = GetResolvedPackages(sourceRepositoryProvider, nuGetLogger, filteredProjectPackages, allSolutionDependenciesPackageInfosUpdated, true).ToList();
+                LogTiming("Resolve versions", stopwatch, $"{unifiedPackages.Count} packages selected");
 
                 LogVersionMismatches(unifiedPackages, relaxedPackageInfo);
 
+                stopwatch.Restart();
                 var references = await ProcessPackagesAsync(unifiedPackages, nugetFramework, defaultIncludedFilesNuGetPackages);
+                LogTiming("Extract assemblies", stopwatch);
 
+                LogTiming("Process solution packages", totalStopwatch, $"target framework: '{targetFrameworkMoniker}'");
                 return references;
             }
         }
@@ -783,7 +804,7 @@
         /// <summary>
         /// Searches the package dependency graph for the chain of all packages to install.
         /// </summary>
-        private async Task AddPackagesAndDependenciesAsync(PackageIdentity package, SourceCacheContext cacheContext, NuGetFramework framework, ILogger logger, ICollection<SourceRepository> repositories, ISet<SourcePackageDependencyInfo> allPackages, CancellationToken cancellationToken)
+        private async Task AddPackagesAndDependenciesAsync(PackageIdentity package, SourceCacheContext cacheContext, NuGetFramework framework, ILogger logger, ICollection<SourceRepository> repositories, ISet<SourcePackageDependencyInfo> allPackages, SourceLookupTimings sourceLookups, CancellationToken cancellationToken)
         {
             if (allPackages.Contains(package))
             {
@@ -799,8 +820,10 @@
                 SourceRepository packageSourceRepository = null;
                 foreach (var sourceRepository in repositories)
                 {
+                    var stopwatch = Stopwatch.StartNew();
                     FindPackageByIdResource findPackageResource = await sourceRepository.GetResourceAsync<FindPackageByIdResource>(cancellationToken).ConfigureAwait(false);
                     var exists = await findPackageResource.DoesPackageExistAsync(package.Id, package.Version, cacheContext, nuGetLogger, cancellationToken).ConfigureAwait(false);
+                    sourceLookups.Add(sourceRepository, stopwatch);
 
                     if (exists)
                     {
@@ -828,6 +851,7 @@
                 }
 
                 // Get the dependency info for the package.
+                var lookupStopwatch = Stopwatch.StartNew();
                 var dependencyInfoResource = await sourceRepository.GetResourceAsync<DependencyInfoResource>(cancellationToken).ConfigureAwait(false);
                 var dependencyInfo = await dependencyInfoResource.ResolvePackage(
                     package,
@@ -835,6 +859,7 @@
                     cacheContext,
                     logger,
                     cancellationToken).ConfigureAwait(false);
+                sourceLookups.Add(sourceRepository, lookupStopwatch);
 
                 if (dependencyInfo == null)
                 {
@@ -867,6 +892,7 @@
                         logger,
                         repositories,
                         allPackages,
+                        sourceLookups,
                         cancellationToken).ConfigureAwait(false);
                 }
 
@@ -885,6 +911,7 @@
             ICollection<SourceRepository> repositories,
             ISet<SourcePackageDependencyInfo> allPackages,
             IReadOnlyCollection<string> defaultIncludedFilesNuGetPackages,
+            SourceLookupTimings sourceLookups,
             CancellationToken cancellationToken)
         {
             if (allPackages.Contains(package))
@@ -906,8 +933,10 @@
                 SourceRepository packageSourceRepository = null;
                 foreach (var sourceRepository in repositories)
                 {
+                    var stopwatch = Stopwatch.StartNew();
                     FindPackageByIdResource findPackageResource = await sourceRepository.GetResourceAsync<FindPackageByIdResource>(cancellationToken).ConfigureAwait(false);
                     var exists = await findPackageResource.DoesPackageExistAsync(package.Id, package.Version, cacheContext, nuGetLogger, cancellationToken).ConfigureAwait(false);
+                    sourceLookups.Add(sourceRepository, stopwatch);
 
                     if (exists)
                     {
@@ -935,6 +964,7 @@
                 }
 
                 // Get the dependency info for the package.
+                var lookupStopwatch = Stopwatch.StartNew();
                 var dependencyInfoResource = await sourceRepository.GetResourceAsync<DependencyInfoResource>(cancellationToken).ConfigureAwait(false);
                 var dependencyInfo = await dependencyInfoResource.ResolvePackage(
                     package,
@@ -942,6 +972,7 @@
                     cacheContext,
                     logger,
                     cancellationToken).ConfigureAwait(false);
+                sourceLookups.Add(sourceRepository, lookupStopwatch);
 
                 if (dependencyInfo == null)
                 {
@@ -975,6 +1006,7 @@
                         repositories,
                         allPackages,
                         defaultIncludedFilesNuGetPackages,
+                        sourceLookups,
                         cancellationToken).ConfigureAwait(false);
                 }
 
@@ -992,6 +1024,7 @@
             }
 
             LogDebug($"InstallPackageIfNotFound|Installing package: {packageToInstall.Id} - {packageToInstall.Version}");
+            var installStopwatch = Stopwatch.StartNew();
 
             PackageSource packageSource = null;
             // Figure out which packageSource is needed
@@ -1075,11 +1108,44 @@
                     FileSystem.Instance.Directory.DeleteDirectory(tempDir);
                 }
             }
+
+            LogTiming($"Install package {packageToInstall.Id} {packageToInstall.Version} from '{packageSource.Name}'", installStopwatch);
         }
 
         private void LogDebug(string message)
         {
             logCollector?.ReportDebug($"PackageReferenceProcessor|{message}");
+        }
+
+        private void LogTiming(string step, Stopwatch stopwatch, string details = null)
+        {
+            LogDebug($"Timing|{step} took {stopwatch.ElapsedMilliseconds} ms" + (details == null ? String.Empty : $" ({details})"));
+        }
+
+        /// <summary>
+        /// Accumulates the time spent querying each package source, to tell slow (remote) lookups apart from fast (local cache) ones.
+        /// </summary>
+        private sealed class SourceLookupTimings
+        {
+            private readonly Dictionary<string, (int Count, TimeSpan Duration)> timings = new Dictionary<string, (int Count, TimeSpan Duration)>(StringComparer.OrdinalIgnoreCase);
+
+            public void Add(SourceRepository repository, Stopwatch stopwatch)
+            {
+                string source = repository.PackageSource?.Name ?? repository.PackageSource?.Source ?? "<unknown>";
+                timings.TryGetValue(source, out var current);
+                timings[source] = (current.Count + 1, current.Duration + stopwatch.Elapsed);
+            }
+
+            public override string ToString()
+            {
+                if (timings.Count == 0)
+                {
+                    return "no source lookups";
+                }
+
+                return "source lookups: " + String.Join(", ", timings.OrderByDescending(timing => timing.Value.Duration)
+                                                                    .Select(timing => $"'{timing.Key}' {timing.Value.Count}x in {(long)timing.Value.Duration.TotalMilliseconds} ms"));
+            }
         }
     }
 }
