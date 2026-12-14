@@ -31,11 +31,13 @@ namespace Assemblers.AutomationTests
             });
             string path = Path.Combine(Path.GetTempPath(), "HarvestCacheLibrary.csproj");
 
-            var first = cache.Evaluate(path, "net48", "Debug");
-            var repeated = cache.Evaluate(path, "net48", "Debug");
+            var first = cache.Evaluate(path, "net48", "Debug", out bool firstCached);
+            var repeated = cache.Evaluate(path, "net48", "Debug", out bool repeatedCached);
 
             Assert.AreEqual(1, evaluations);
             Assert.AreSame(first, repeated);
+            Assert.IsFalse(firstCached);
+            Assert.IsTrue(repeatedCached);
             Assert.AreEqual(string.IsNullOrEmpty(dataMinerType), repeated.ShouldHarvestAssembly());
         }
 

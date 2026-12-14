@@ -2,6 +2,8 @@
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
+    using System.IO;
     using System.Linq;
     using System.Reflection;
     using System.Text.RegularExpressions;
@@ -9,7 +11,6 @@
 
     using NuGet.Packaging.Core;
     using NuGet.Versioning;
-
 
     using Skyline.DataMiner.CICD.Assemblers.Common;
     using Skyline.DataMiner.CICD.Assemblers.Common.VisualStudio.Projects;
@@ -20,9 +21,6 @@
     using Skyline.DataMiner.CICD.Parsers.Common.Xml;
 
     using EditXml = Skyline.DataMiner.CICD.Parsers.Common.XmlEdit;
-    using System.IO;
-    using System.Linq.Expressions;
-    using NuGet.Commands;
 
     /// <summary>
     /// Automation script builder.
@@ -32,13 +30,14 @@
         private static readonly Regex RegexProjectPlaceholder = new Regex(@"\[Project:(?<projectName>.*)\]", RegexOptions.Compiled & RegexOptions.IgnoreCase);
         private static readonly HashSet<string> NetFramework481ReferenceAssemblies = new HashSet<string>(new[] { "Accessibility.dll", "CustomMarshalers.dll", "ISymWrapper.dll", "Microsoft.Activities.Build.dll", "Microsoft.Build.Conversion.v4.0.dll", "Microsoft.Build.dll", "Microsoft.Build.Engine.dll", "Microsoft.Build.Framework.dll", "Microsoft.Build.Tasks.v4.0.dll", "Microsoft.Build.Utilities.v4.0.dll", "Microsoft.CSharp.dll", "Microsoft.JScript.dll", "Microsoft.VisualBasic.Compatibility.Data.dll", "Microsoft.VisualBasic.Compatibility.dll", "Microsoft.VisualBasic.dll", "Microsoft.VisualC.dll", "Microsoft.VisualC.STLCLR.dll", "Microsoft.Win32.Primitives.dll", "mscorlib.dll", "netstandard.dll", "PresentationBuildTasks.dll", "PresentationCore.dll", "PresentationFramework.Aero.dll", "PresentationFramework.Aero2.dll", "PresentationFramework.AeroLite.dll", "PresentationFramework.Classic.dll", "PresentationFramework.dll", "PresentationFramework.Luna.dll", "PresentationFramework.Royale.dll", "ReachFramework.dll", "sysglobl.dll", "System.Activities.Core.Presentation.dll", "System.Activities.dll", "System.Activities.DurableInstancing.dll", "System.Activities.Presentation.dll", "System.AddIn.Contract.dll", "System.AddIn.dll", "System.AppContext.dll", "System.Collections.Concurrent.dll", "System.Collections.dll", "System.Collections.NonGeneric.dll", "System.Collections.Specialized.dll", "System.ComponentModel.Annotations.dll", "System.ComponentModel.Composition.dll", "System.ComponentModel.Composition.Registration.dll", "System.ComponentModel.DataAnnotations.dll", "System.ComponentModel.dll", "System.ComponentModel.EventBasedAsync.dll", "System.ComponentModel.Primitives.dll", "System.ComponentModel.TypeConverter.dll", "System.Configuration.dll", "System.Configuration.Install.dll", "System.Console.dll", "System.Core.dll", "System.Data.Common.dll", "System.Data.DataSetExtensions.dll", "System.Data.dll", "System.Data.Entity.Design.dll", "System.Data.Entity.dll", "System.Data.Linq.dll", "System.Data.OracleClient.dll", "System.Data.Services.Client.dll", "System.Data.Services.Design.dll", "System.Data.Services.dll", "System.Data.SqlXml.dll", "System.Deployment.dll", "System.Design.dll", "System.Device.dll", "System.Diagnostics.Contracts.dll", "System.Diagnostics.Debug.dll", "System.Diagnostics.FileVersionInfo.dll", "System.Diagnostics.Process.dll", "System.Diagnostics.StackTrace.dll", "System.Diagnostics.TextWriterTraceListener.dll", "System.Diagnostics.Tools.dll", "System.Diagnostics.TraceSource.dll", "System.Diagnostics.Tracing.dll", "System.DirectoryServices.AccountManagement.dll", "System.DirectoryServices.dll", "System.DirectoryServices.Protocols.dll", "System.dll", "System.Drawing.Design.dll", "System.Drawing.dll", "System.Drawing.Primitives.dll", "System.Dynamic.dll", "System.Dynamic.Runtime.dll", "System.EnterpriseServices.dll", "System.EnterpriseServices.Thunk.dll", "System.EnterpriseServices.Wrapper.dll", "System.Globalization.Calendars.dll", "System.Globalization.dll", "System.Globalization.Extensions.dll", "System.IdentityModel.dll", "System.IdentityModel.Selectors.dll", "System.IdentityModel.Services.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll", "System.IO.Compression.ZipFile.dll", "System.IO.dll", "System.IO.FileSystem.dll", "System.IO.FileSystem.DriveInfo.dll", "System.IO.FileSystem.Primitives.dll", "System.IO.FileSystem.Watcher.dll", "System.IO.IsolatedStorage.dll", "System.IO.Log.dll", "System.IO.MemoryMappedFiles.dll", "System.IO.Pipes.dll", "System.IO.UnmanagedMemoryStream.dll", "System.Linq.dll", "System.Linq.Expressions.dll", "System.Linq.Parallel.dll", "System.Linq.Queryable.dll", "System.Management.dll", "System.Management.Instrumentation.dll", "System.Messaging.dll", "System.Net.dll", "System.Net.Http.dll", "System.Net.Http.Rtc.dll", "System.Net.Http.WebRequest.dll", "System.Net.NameResolution.dll", "System.Net.NetworkInformation.dll", "System.Net.Ping.dll", "System.Net.Primitives.dll", "System.Net.Requests.dll", "System.Net.Security.dll", "System.Net.Sockets.dll", "System.Net.WebHeaderCollection.dll", "System.Net.WebSockets.Client.dll", "System.Net.WebSockets.dll", "System.Numerics.dll", "System.ObjectModel.dll", "System.Printing.dll", "System.Reflection.Context.dll", "System.Reflection.dll", "System.Reflection.Emit.dll", "System.Reflection.Emit.ILGeneration.dll", "System.Reflection.Emit.Lightweight.dll", "System.Reflection.Extensions.dll", "System.Reflection.Primitives.dll", "System.Resources.Reader.dll", "System.Resources.ResourceManager.dll", "System.Resources.Writer.dll", "System.Runtime.Caching.dll", "System.Runtime.CompilerServices.VisualC.dll", "System.Runtime.dll", "System.Runtime.DurableInstancing.dll", "System.Runtime.Extensions.dll", "System.Runtime.Handles.dll", "System.Runtime.InteropServices.dll", "System.Runtime.InteropServices.RuntimeInformation.dll", "System.Runtime.InteropServices.WindowsRuntime.dll", "System.Runtime.Numerics.dll", "System.Runtime.Remoting.dll", "System.Runtime.Serialization.dll", "System.Runtime.Serialization.Formatters.dll", "System.Runtime.Serialization.Formatters.Soap.dll", "System.Runtime.Serialization.Json.dll", "System.Runtime.Serialization.Primitives.dll", "System.Runtime.Serialization.Xml.dll", "System.Security.Claims.dll", "System.Security.Cryptography.Algorithms.dll", "System.Security.Cryptography.Csp.dll", "System.Security.Cryptography.Encoding.dll", "System.Security.Cryptography.Primitives.dll", "System.Security.Cryptography.X509Certificates.dll", "System.Security.dll", "System.Security.Principal.dll", "System.Security.SecureString.dll", "System.ServiceModel.Activation.dll", "System.ServiceModel.Activities.dll", "System.ServiceModel.Channels.dll", "System.ServiceModel.Discovery.dll", "System.ServiceModel.dll", "System.ServiceModel.Duplex.dll", "System.ServiceModel.Http.dll", "System.ServiceModel.NetTcp.dll", "System.ServiceModel.Primitives.dll", "System.ServiceModel.Routing.dll", "System.ServiceModel.Security.dll", "System.ServiceModel.Web.dll", "System.ServiceProcess.dll", "System.Speech.dll", "System.Text.Encoding.dll", "System.Text.Encoding.Extensions.dll", "System.Text.RegularExpressions.dll", "System.Threading.dll", "System.Threading.Overlapped.dll", "System.Threading.Tasks.dll", "System.Threading.Tasks.Parallel.dll", "System.Threading.Thread.dll", "System.Threading.ThreadPool.dll", "System.Threading.Timer.dll", "System.Transactions.dll", "System.ValueTuple.dll", "System.Web.Abstractions.dll", "System.Web.ApplicationServices.dll", "System.Web.DataVisualization.Design.dll", "System.Web.DataVisualization.dll", "System.Web.dll", "System.Web.DynamicData.Design.dll", "System.Web.DynamicData.dll", "System.Web.Entity.Design.dll", "System.Web.Entity.dll", "System.Web.Extensions.Design.dll", "System.Web.Extensions.dll", "System.Web.Mobile.dll", "System.Web.RegularExpressions.dll", "System.Web.Routing.dll", "System.Web.Services.dll", "System.Windows.Controls.Ribbon.dll", "System.Windows.dll", "System.Windows.Forms.DataVisualization.Design.dll", "System.Windows.Forms.DataVisualization.dll", "System.Windows.Forms.dll", "System.Windows.Input.Manipulations.dll", "System.Windows.Presentation.dll", "System.Workflow.Activities.dll", "System.Workflow.ComponentModel.dll", "System.Workflow.Runtime.dll", "System.WorkflowServices.dll", "System.Xaml.dll", "System.Xml.dll", "System.Xml.Linq.dll", "System.Xml.ReaderWriter.dll", "System.Xml.Serialization.dll", "System.Xml.XDocument.dll", "System.Xml.XmlDocument.dll", "System.Xml.XmlSerializer.dll", "System.Xml.XPath.dll", "System.Xml.XPath.XDocument.dll", "UIAutomationClient.dll", "UIAutomationClientsideProviders.dll", "UIAutomationProvider.dll", "UIAutomationTypes.dll", "WindowsBase.dll", "WindowsFormsIntegration.dll", "XamlBuildTask.dll" });
 
-
         private readonly IFileSystem _fileSystem = FileSystem.Instance;
         private readonly ILogCollector logCollector;
         private readonly string directoryForNuGetConfig;
         private readonly ReferenceProjectEvaluationCache referenceProjectEvaluations = new ReferenceProjectEvaluationCache();
         private const int MaxReferenceRecursionDepth = 100;
         private List<PackageIdentity> solutionPackageIdentities;
+        private int referenceEvaluationCount;
+        private int referenceEvaluationCacheHitCount;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AutomationScriptBuilder"/> class.
@@ -216,13 +215,25 @@
         /// <exception cref="AggregateException">Aggregation of exception(s) thrown during building.</exception>
         public async Task<BuildResultItems> BuildAsync()
         {
+            var stopwatch = Stopwatch.StartNew();
             referenceProjectEvaluations.Clear();
             solutionPackageIdentities = null;
-            var xmlEdit = new EditXml.XmlDocument(Document);
+            referenceEvaluationCount = 0;
+            referenceEvaluationCacheHitCount = 0;
 
-            UpdateSolutionIdElement(xmlEdit);
+            try
+            {
+                var xmlEdit = new EditXml.XmlDocument(Document);
 
-            return await BuildExeActionsAsync(xmlEdit).ConfigureAwait(false);
+                UpdateSolutionIdElement(xmlEdit);
+
+                return await BuildExeActionsAsync(xmlEdit).ConfigureAwait(false);
+            }
+            finally
+            {
+                LogTiming("Build", stopwatch,
+                    $"{referenceEvaluationCount} referenced-project evaluations, {referenceEvaluationCacheHitCount} served from cache, shared cache: {(BuildCache != null ? "yes" : "no")}");
+            }
         }
 
         private static bool IsMainCodeFile(ProjectFile file)
@@ -232,8 +243,6 @@
                    && content.Contains("class Script")
                    && (content.Contains("void Run(Engine") || content.Contains("void Run(IEngine"));
         }
-
-
 
         private async Task BuildDllImportsAsync(EditXml.XmlElement editExe, Project project, PackageReferenceProcessor packageReferenceProcessor, BuildResultItems buildResultItems)
         {
@@ -251,7 +260,9 @@
             NuGetPackageAssemblyData nugetAssemblyData = null;
 
             // PackageReferences (NuGet packages)
+            var stopwatch = Stopwatch.StartNew();
             var harvestedReferencedProjects = GetHarvestedReferencedProjects(project);
+            LogTiming($"Harvest project references of '{project.AssemblyName}'", stopwatch, $"{harvestedReferencedProjects.Count} libraries");
 
             var packageIdentities = project.PackageReferences != null ? GetPackageIdentities(project.PackageReferences) : new List<PackageIdentity>();
             foreach (var hrp in harvestedReferencedProjects)
@@ -263,21 +274,19 @@
                 }
             }
 
+            nugetAssemblyData = await ProcessPackageReferences(project, packageReferenceProcessor, packageIdentities).ConfigureAwait(false) ?? new NuGetPackageAssemblyData();
 
-            nugetAssemblyData = await ProcessPackageReferences(project, packageReferenceProcessor, packageIdentities).ConfigureAwait(false);
-            if (nugetAssemblyData == null)
-            {
-                nugetAssemblyData = new NuGetPackageAssemblyData();
-            }
-    
+            stopwatch.Restart();
             AddHarvestedAssemblies(nugetAssemblyData, harvestedReferencedProjects);
 
             if (project.References != null)
             {
                 ProcessReferences(editExe, project, nugetAssemblyData, packageReferenceProcessor, buildResultItems);
             }
+
             ProcessFrameworkAssemblies(editExe, nugetAssemblyData);
             ProcessLibAssemblies(editExe, buildResultItems, nugetAssemblyData);
+            LogTiming($"Add DLL references of '{project.AssemblyName}'", stopwatch);
         }
 
         private static void AddHarvestedAssemblies(NuGetPackageAssemblyData nugetAssemblyData, IEnumerable<ReferencedProjectInfo> harvestedReferencedProjects)
@@ -317,18 +326,25 @@
 
             if (String.IsNullOrWhiteSpace(DataMinerSolutionId))
             {
+                var stopwatch = Stopwatch.StartNew();
                 nugetAssemblyData = await packageReferenceProcessor.ProcessAsync(packageIdentities,
                     project.TargetFrameworkMoniker,
                     DevPackHelper.AutomationDevPackNuGetDependenciesIncludingTransitive)
                     .ConfigureAwait(false);
+                LogTiming($"Resolve NuGet packages of '{project.AssemblyName}'", stopwatch, $"{packageIdentities.Count} direct packages");
             }
             else
             {
+                var solutionPackages = GetSolutionPackageIdentities();
+
+                var stopwatch = Stopwatch.StartNew();
                 nugetAssemblyData = await packageReferenceProcessor.ProcessAsync(packageIdentities,
-                    GetSolutionPackageIdentities(),
+                    solutionPackages,
                     project.TargetFrameworkMoniker,
                     DevPackHelper.AutomationDevPackNuGetDependenciesIncludingTransitive)
                     .ConfigureAwait(false);
+                LogTiming($"Resolve NuGet packages of '{project.AssemblyName}'", stopwatch,
+                    $"{packageIdentities.Count} direct packages, unified with {solutionPackages.Count} solution packages");
             }
 
             LogDebug($"NuGetPackageAssemblyData: {nugetAssemblyData}");
@@ -345,6 +361,7 @@
                 return solutionPackageIdentities;
             }
 
+            var stopwatch = Stopwatch.StartNew();
             var identities = GetPackageIdentities(DataMinerSolutionProjects.Where(solProject => solProject.PackageReferences != null)
                                                                            .SelectMany(solProject => solProject.PackageReferences)
                                                                            .Distinct());
@@ -356,6 +373,8 @@
             }
 
             solutionPackageIdentities = identities.Distinct(PackageIdentityComparer.Default).ToList();
+            LogTiming("Collect solution package identities", stopwatch,
+                $"{DataMinerSolutionProjects.Count} solution projects, {solutionPackageIdentities.Count} packages");
             return solutionPackageIdentities;
         }
 
@@ -421,29 +440,40 @@
         {
             referencedProjectInfo = null;
 
-                var projectReferencePath = pr.Path;
-                if (String.IsNullOrWhiteSpace(projectReferencePath))
-                {
-                    return false;
-                }
+            var projectReferencePath = pr.Path;
+            if (String.IsNullOrWhiteSpace(projectReferencePath))
+            {
+                return false;
+            }
 
-                var fullRefPath = Path.IsPathRooted(projectReferencePath)
-                    ? projectReferencePath
-                    : Path.GetFullPath(Path.Combine(projectDirectory, projectReferencePath));
+            var fullRefPath = Path.IsPathRooted(projectReferencePath)
+                ? projectReferencePath
+                : Path.GetFullPath(Path.Combine(projectDirectory, projectReferencePath));
 
-                if (!File.Exists(fullRefPath))
-                {
-                    throw new FileNotFoundException($"Referenced project does not exist: {fullRefPath}", fullRefPath);
-                }
+            if (!File.Exists(fullRefPath))
+            {
+                throw new FileNotFoundException($"Referenced project does not exist: {fullRefPath}", fullRefPath);
+            }
 
-                referencedProjectInfo = ReferenceProjectEvaluations.Evaluate(fullRefPath, requestedTargetFramework, configuration);
-                if (referencedProjectInfo == null)
-                {
-                    LogDebug($"TryGetReferencedProjectInfo|Referenced project file is invalid: {fullRefPath}");
-                    return false;
-                }
+            var stopwatch = Stopwatch.StartNew();
+            referencedProjectInfo = ReferenceProjectEvaluations.Evaluate(fullRefPath, requestedTargetFramework, configuration, out bool cached);
+            if (cached)
+            {
+                referenceEvaluationCacheHitCount++;
+            }
+            else
+            {
+                referenceEvaluationCount++;
+                LogTiming($"Evaluate referenced project '{fullRefPath}'", stopwatch, $"requested framework: '{requestedTargetFramework}', configuration: '{configuration}'");
+            }
 
-                return true;
+            if (referencedProjectInfo == null)
+            {
+                LogDebug($"TryGetReferencedProjectInfo|Referenced project file is invalid: {fullRefPath}");
+                return false;
+            }
+
+            return true;
         }
 
         private void ProcessLibAssemblies(EditXml.XmlElement editExe, BuildResultItems buildResultItems, NuGetPackageAssemblyData nugetAssemblyData)
@@ -836,7 +866,7 @@
             foreach (var r in project.ProjectReferences)
             {
 
-            
+
                 ScriptExe refExe;
 
                 if (r.Name == "AutomationScript_ClassLibrary")
@@ -924,6 +954,7 @@
 
         private async Task<BuildResultItems> BuildExeActionsAsync(EditXml.XmlDocument xmlEdit)
         {
+            var stopwatch = Stopwatch.StartNew();
             PackageReferenceProcessor packageReferenceProcessor;
             if (logCollector == null)
             {
@@ -933,6 +964,8 @@
             {
                 packageReferenceProcessor = new PackageReferenceProcessor(logCollector, directoryForNuGetConfig);
             }
+
+            LogTiming("Create NuGet package processor", stopwatch);
 
             BuildResultItems buildResultItems = new BuildResultItems();
 
@@ -961,7 +994,10 @@
                     throw new AssemblerException($"Project with name '{projectName}' could not be found!");
                 }
 
+                var exeStopwatch = Stopwatch.StartNew();
+                var stopwatch = Stopwatch.StartNew();
                 string combinedCode = CombineProjectFiles(project);
+                LogTiming($"Combine code files of '{projectName}'", stopwatch, $"{project.Files.Count()} files");
 
                 var newContent = exe.Code.Replace(match.Value, combinedCode);
                 ApplyCDataContent(exe, editExe, newContent);
@@ -971,12 +1007,18 @@
 
                 // format
                 editExe.Format();
+                LogTiming($"Build Exe {exe.Id} ('{projectName}')", exeStopwatch);
             }
         }
 
         private void LogDebug(string message)
         {
             logCollector?.ReportDebug(Model?.Name + "|" + message);
+        }
+
+        private void LogTiming(string step, Stopwatch stopwatch, string details = null)
+        {
+            LogDebug($"Timing|{step} took {stopwatch.ElapsedMilliseconds} ms" + (details == null ? String.Empty : $" ({details})"));
         }
 
         /// <summary>
