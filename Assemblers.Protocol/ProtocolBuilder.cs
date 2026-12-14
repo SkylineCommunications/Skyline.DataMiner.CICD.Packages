@@ -151,6 +151,7 @@
 
         /// <summary>
         /// Gets the projects dictionary.
+        /// This excludes any Python projects (.pyproj) that may be present in the solution.
         /// </summary>
         /// <value>The projects dictionary.</value>
         public IDictionary<string, Project> Projects { get; }
