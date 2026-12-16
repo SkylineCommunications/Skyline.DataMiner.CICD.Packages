@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.Build" />
     <PackageReference Include="MSTest" />
     <PackageReference Include="Microsoft.Build.Locator" />
     <!-- Core MSBuild supplies NuGet.Frameworks; net48 must load the version required by NuGet.Packaging. -->
