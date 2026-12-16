@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.Build" />
     <PackageReference Include="MSTest" />
     <PackageReference Include="System.IO.FileSystem.AccessControl" />
     <PackageReference Include="XMLUnit.Core" />
